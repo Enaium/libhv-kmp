@@ -279,10 +279,15 @@ int socket_local_port(int fd) {
 }
 
 void format_addr(struct sockaddr* addr, char* buf, int len) {
+    if (len <= 0) return;
     if (addr == nullptr) {
-        if (len > 0) buf[0] = '\0';
+        buf[0] = '\0';
         return;
     }
+    // sockaddr_str() forwards len into inet_ntop(), whose destination is its
+    // own char[SOCKADDR_STRLEN] buffer. Passing a larger caller capacity trips
+    // glibc's fortified inet_ntop check on Linux.
+    if (len > static_cast<int>(SOCKADDR_STRLEN)) len = static_cast<int>(SOCKADDR_STRLEN);
     sockaddr_str(reinterpret_cast<sockaddr_u*>(addr), buf, len);
 }
 

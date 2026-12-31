@@ -342,6 +342,10 @@ Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`
   the caller's pinned ByteArray when already on the loop thread; off-thread
   writes copy the payload and post a task. The per-message task path copies the
   COW `HvEvents` handler map, so keep the loop-thread fast path for IO loops.
+- `format_addr()` must never pass more than `SOCKADDR_STRLEN` to
+  `sockaddr_str()`: libhv forwards `len` to `inet_ntop()` while its scratch IP
+  buffer is only `char[SOCKADDR_STRLEN]`, which trips glibc's fortified
+  `inet_ntop` check on Linux when callers provide a larger buffer.
 - Native test/sample entry points: Kotlin/Native looks for `main` in the **root
   package**; `samples/src/nativeMain/.../Main.native.kt` has no package
   declaration.
