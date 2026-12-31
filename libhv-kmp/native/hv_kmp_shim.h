@@ -120,7 +120,9 @@ enum {
     /* HTTP streaming client chunk; id = request id, data = bytes, error = http_parser_state. */
     HV_KMP_EVENT_HTTP_STREAM = 25,
     /* HTTP streaming client request finished; id = request id, code = borrowed response handle (do not free), error = transport error. */
-    HV_KMP_EVENT_HTTP_STREAM_DONE = 26
+    HV_KMP_EVENT_HTTP_STREAM_DONE = 26,
+    /* FTP streaming download chunk; id = callback id, data = bytes. */
+    HV_KMP_EVENT_FTP_CHUNK = 27
 };
 
 /* MQTT event subtypes delivered in HV_KMP_EVENT_MQTT.error (mirrors mqtt_type_e). */

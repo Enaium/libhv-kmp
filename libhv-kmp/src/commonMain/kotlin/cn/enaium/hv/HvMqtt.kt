@@ -136,10 +136,24 @@ class HvMqttClient(
         HvRaw.call(HvOp.MQTT_SET_KEEPALIVE, h = handle.load(), a = seconds.toLong())
     }
 
+    /** Selects MQTT 3.1 (`3`) or 3.1.1 (`4`) before [connect] (default `4`). */
+    fun setProtocolVersion(version: Int) {
+        require(version == 3 || version == 4) { "MQTT protocol version must be 3 or 4: $version" }
+        HvRaw.call(HvOp.MQTT_SET_PROTOCOL_VERSION, h = handle.load(), a = version.toLong())
+    }
+
+    /** Controls the CONNECT clean-session flag (default enabled). */
+    fun setCleanSession(enabled: Boolean = true) {
+        HvRaw.call(HvOp.MQTT_SET_CLEAN_SESSION, h = handle.load(), a = if (enabled) 1L else 0L)
+    }
+
     fun connect(host: String, port: Int = 1883, ssl: Boolean = false): Int =
         HvRaw.call(HvOp.MQTT_CONNECT, h = handle.load(), a = port.toLong(), b = if (ssl) 1L else 0L, s1 = host).toInt()
 
     fun disconnect(): Int = HvRaw.call(HvOp.MQTT_DISCONNECT, h = handle.load()).toInt()
+
+    /** Reconnects to the last configured host/port (`mqtt_client_reconnect`). */
+    fun reconnect(): Int = HvRaw.call(HvOp.MQTT_RECONNECT, h = handle.load()).toInt()
 
     val isConnected: Boolean
         get() = HvRaw.call(HvOp.MQTT_IS_CONNECTED, h = handle.load()) != 0L

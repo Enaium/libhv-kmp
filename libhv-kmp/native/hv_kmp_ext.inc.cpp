@@ -16,15 +16,6 @@
 #include <unordered_map>
 #include <vector>
 
-#ifdef WITH_MBEDTLS
-#include "mbedtls/ctr_drbg.h"
-#include "mbedtls/entropy.h"
-#include "mbedtls/pk.h"
-#include "mbedtls/ssl.h"
-#include "mbedtls/ssl_cache.h"
-#include "mbedtls/x509_crt.h"
-#endif
-
 namespace {
 
 // ===========================================================================
@@ -33,6 +24,15 @@ namespace {
 
 thread_local std::string g_call_string;
 thread_local std::string g_call_bytes;
+
+thread_local int64_t g_ftp_download_event_id = 0;
+
+int ftp_download_chunk_cb(ftp_handle_t*, char* buf, int len) {
+    if (buf != nullptr && len > 0) {
+        deliver(HV_KMP_EVENT_FTP_CHUNK, g_ftp_download_event_id, buf, len, 0, 0);
+    }
+    return len;
+}
 
 // ===========================================================================
 // Logger (custom Kotlin handler)
@@ -207,6 +207,11 @@ struct WsClientWrapper {
     int64_t event_id = 0;
     reconn_setting_t reconn;
     bool has_reconn = false;
+    // libhv's withTLS() stores pointers to these strings until the client dies.
+    std::string tls_crt_file;
+    std::string tls_key_file;
+    std::string tls_ca_file;
+    std::string tls_ca_path;
 };
 
 // ===========================================================================
@@ -385,47 +390,6 @@ bool valid_dns_name(const char* domain) {
     }
     return true;
 }
-
-#ifdef WITH_MBEDTLS
-// Mirrors libhv's private struct mbedtls_ctx (ssl/mbedtls.c) so the shim can
-// add CA material after hssl_ctx_new(). libhv 1.3.4's mbedTLS adapter ignores
-// ca_file/ca_path, although hssl_ctx_opt_t exposes both.
-struct hv_kmp_mbedtls_ctx {
-    mbedtls_entropy_context entropy;
-    mbedtls_ctr_drbg_context ctr_drbg;
-    mbedtls_ssl_config conf;
-    mbedtls_x509_crt cert;
-    mbedtls_pk_context pkey;
-#if defined(MBEDTLS_SSL_CACHE_C)
-    mbedtls_ssl_cache_context cache;
-#endif
-};
-
-bool mbedtls_ctx_load_ca(hssl_ctx_t ctx, const hssl_ctx_opt_t* opt) {
-    if (ctx == nullptr || opt == nullptr) return ctx != nullptr;
-#ifdef MBEDTLS_X509_CRT_PARSE_C
-    if ((opt->ca_file == nullptr || opt->ca_file[0] == '\0') &&
-        (opt->ca_path == nullptr || opt->ca_path[0] == '\0')) {
-        return true;
-    }
-    auto* mctx = reinterpret_cast<hv_kmp_mbedtls_ctx*>(ctx);
-    if (opt->ca_file != nullptr && opt->ca_file[0] != '\0') {
-        if (mbedtls_x509_crt_parse_file(&mctx->cert, opt->ca_file) != 0) return false;
-    }
-    if (opt->ca_path != nullptr && opt->ca_path[0] != '\0') {
-        if (mbedtls_x509_crt_parse_path(&mctx->cert, opt->ca_path) != 0) return false;
-    }
-    bool has_own_cert = opt->crt_file != nullptr && opt->crt_file[0] != '\0';
-    mbedtls_x509_crt* ca_chain = has_own_cert ? mctx->cert.next : &mctx->cert;
-    if (ca_chain != nullptr) {
-        mbedtls_ssl_conf_ca_chain(&mctx->conf, ca_chain, nullptr);
-    }
-#else
-    (void)opt;
-#endif
-    return true;
-}
-#endif
 
 std::map<std::string, std::string> parse_lines_kv(const char* text) {
     std::map<std::string, std::string> out;
@@ -1005,6 +969,15 @@ int64_t hv_kmp_call_long(int op, int64_t h, int64_t a, int64_t b, int64_t c, int
                              static_cast<size_t>(len));
         }
         case 2020: return 0;  // fdAddr -> string op
+        case 2021: {  // loopProcessEvents(h=loop, a=timeoutMs)
+            if (h == 0) return -1;
+            return hloop_process_events(reinterpret_cast<hloop_t*>(static_cast<intptr_t>(h)),
+                                        static_cast<int>(a > 0 ? a : 0));
+        }
+        case 2022: {  // loopNowSeconds(h=loop)
+            if (h == 0) return 0;
+            return static_cast<int64_t>(hloop_now(reinterpret_cast<hloop_t*>(static_cast<intptr_t>(h))));
+        }
 
         // ---- 3xxx: TCP / UDP / TLS ----
         case 3001: {  // connSetOption(h=io, a=option, b=value)
@@ -1318,12 +1291,6 @@ int64_t hv_kmp_call_long(int op, int64_t h, int64_t a, int64_t b, int64_t c, int
             opt.verify_peer = static_cast<short>(a);
             opt.endpoint = static_cast<short>(b);
             hssl_ctx_t ctx = hssl_ctx_new(&opt);
-#ifdef WITH_MBEDTLS
-            if (ctx != nullptr && !mbedtls_ctx_load_ca(ctx, &opt)) {
-                hssl_ctx_free(ctx);
-                return 0;
-            }
-#endif
             return static_cast<int64_t>(reinterpret_cast<intptr_t>(ctx));
         }
         case 3020: {  // sslCtxFree(h=ctx)
@@ -1587,6 +1554,11 @@ int64_t hv_kmp_call_long(int op, int64_t h, int64_t a, int64_t b, int64_t c, int
                 case 16: if (s1 != nullptr && s2 != nullptr) srv->service.Proxy(s1, s2); return 0;
                 case 17: srv->service.max_file_cache_size = static_cast<int>(b); return 0;
                 case 18: srv->service.file_cache_expired_time = static_cast<int>(b); return 0;
+                case 19: srv->service.file_cache_stat_interval = static_cast<int>(b); return 0;
+                case 20: srv->service.proxy_connect_timeout = static_cast<int>(b); return 0;
+                case 21: srv->service.proxy_read_timeout = static_cast<int>(b); return 0;
+                case 22: srv->service.proxy_write_timeout = static_cast<int>(b); return 0;
+                case 23: srv->service.base_url = s1 != nullptr ? s1 : ""; return 0;
                 default: return -1;
             }
         }
@@ -1924,6 +1896,40 @@ int64_t hv_kmp_call_long(int op, int64_t h, int64_t a, int64_t b, int64_t c, int
             w->client->setReconnect(&w->reconn);
             return 0;
         }
+        case 6009: {  // wsClientSetSsl(h, s1=crt\nkey\nca\ncaPath\nverify)
+            auto* w = reinterpret_cast<WsClientWrapper*>(static_cast<intptr_t>(h));
+            if (w == nullptr || w->client == nullptr || s1 == nullptr) return -1;
+            std::vector<std::string> fields;
+            const char* p = s1;
+            while (true) {
+                const char* nl = std::strchr(p, '\n');
+                fields.emplace_back(nl != nullptr ? std::string(p, static_cast<size_t>(nl - p))
+                                                  : std::string(p));
+                if (nl == nullptr) break;
+                p = nl + 1;
+            }
+            while (fields.size() < 5) fields.emplace_back();
+            w->tls_crt_file = fields[0];
+            w->tls_key_file = fields[1];
+            w->tls_ca_file = fields[2];
+            w->tls_ca_path = fields[3];
+            hssl_ctx_opt_t opt;
+            std::memset(&opt, 0, sizeof(opt));
+            opt.crt_file = w->tls_crt_file.empty() ? nullptr : w->tls_crt_file.c_str();
+            opt.key_file = w->tls_key_file.empty() ? nullptr : w->tls_key_file.c_str();
+            opt.ca_file = w->tls_ca_file.empty() ? nullptr : w->tls_ca_file.c_str();
+            opt.ca_path = w->tls_ca_path.empty() ? nullptr : w->tls_ca_path.c_str();
+            opt.verify_peer = fields[4] == "1" ? 1 : 0;
+            opt.endpoint = HSSL_CLIENT;
+            w->client->withTLS(&opt);
+            return 0;
+        }
+        case 6010: {  // wsClientSetConnectTimeout(h, a=ms)
+            auto* w = reinterpret_cast<WsClientWrapper*>(static_cast<intptr_t>(h));
+            if (w == nullptr || w->client == nullptr) return -1;
+            if (a > 0) w->client->setConnectTimeout(static_cast<int>(a));
+            return 0;
+        }
 
         // ---- 7xxx: MQTT client ----
         case 7001: {  // mqttNew(h=loop, a=eventId, s1=clientId)
@@ -2156,6 +2162,24 @@ int64_t hv_kmp_call_long(int op, int64_t h, int64_t a, int64_t b, int64_t c, int
             if (a > 0) w->client->keepalive = static_cast<unsigned short>(a);
             return 0;
         }
+        case 7019: {  // mqttReconnect(h)
+            auto* w = reinterpret_cast<MqttWrapper*>(static_cast<intptr_t>(h));
+            if (w == nullptr || w->client == nullptr) return -1;
+            return mqtt_client_reconnect(w->client);
+        }
+        case 7020: {  // mqttSetProtocolVersion(h, a=3|4)
+            auto* w = reinterpret_cast<MqttWrapper*>(static_cast<intptr_t>(h));
+            if (w == nullptr || w->client == nullptr) return -1;
+            if (a != MQTT_PROTOCOL_V31 && a != MQTT_PROTOCOL_V311) return -1;
+            w->client->protocol_version = static_cast<unsigned char>(a);
+            return 0;
+        }
+        case 7021: {  // mqttSetCleanSession(h, a=enable)
+            auto* w = reinterpret_cast<MqttWrapper*>(static_cast<intptr_t>(h));
+            if (w == nullptr || w->client == nullptr) return -1;
+            w->client->clean_session = a != 0 ? 1 : 0;
+            return 0;
+        }
 
         // ---- 8xxx: protocols (DNS / ICMP / FTP / SMTP) ----
         case 8002: {  // ping(s1=host, a=count)
@@ -2217,6 +2241,15 @@ int64_t hv_kmp_call_long(int op, int64_t h, int64_t a, int64_t b, int64_t c, int
             auto* f = reinterpret_cast<ftp_handle_t*>(static_cast<intptr_t>(h));
             if (f == nullptr || s1 == nullptr || s2 == nullptr) return -1;
             int ret = ftp_download(f, s1, s2);
+            if (ret < 0) f->sockfd = -1;
+            return ret;
+        }
+        case 8015: {  // ftpDownloadWithCallback(h, s1=remote, a=eventId)
+            auto* f = reinterpret_cast<ftp_handle_t*>(static_cast<intptr_t>(h));
+            if (f == nullptr || s1 == nullptr) return -1;
+            g_ftp_download_event_id = a;
+            int ret = ftp_download_with_cb(f, s1, ftp_download_chunk_cb);
+            g_ftp_download_event_id = 0;
             if (ret < 0) f->sockfd = -1;
             return ret;
         }

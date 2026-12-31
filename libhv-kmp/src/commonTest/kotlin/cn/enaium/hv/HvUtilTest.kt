@@ -93,6 +93,12 @@ class HvUtilTest {
         val after = Hv.hrtimeUs()
         assertTrue(after - before >= 10_000, "sleep(20) returned too early: ${after - before}us")
         assertNotNull(Hv.tickMs())
+        HvLoop().use { loop ->
+            loop.updateTime()
+            assertTrue(loop.nowSeconds() > 0)
+            assertTrue(loop.nowMs() > 0)
+            loop.processEvents(0)
+        }
     }
 
     @Test

@@ -72,6 +72,7 @@ string(REPLACE [=[    install(TARGETS hv_static
         ARCHIVE DESTINATION lib)]=] HV_KMP_LIBHV_CMAKE "${HV_KMP_LIBHV_CMAKE}")
 string(REPLACE [=[install(EXPORT libhvConfig DESTINATION lib/cmake/libhv)]=] "" HV_KMP_LIBHV_CMAKE "${HV_KMP_LIBHV_CMAKE}")
 file(WRITE "${LIBHV_COPY_DIR}/CMakeLists.txt" "${HV_KMP_LIBHV_CMAKE}")
+include("${CMAKE_CURRENT_SOURCE_DIR}/patch_libhv.cmake")
 
 # tvOS/watchOS SDKs mark fork() unavailable, which makes libhv's hproc.h fail
 # to compile even though only the CLI helper (hmain.c) uses hproc_spawn().

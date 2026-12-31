@@ -67,6 +67,25 @@ class HvFtpClient : AutoCloseable {
     fun download(remotePath: String, localPath: String): Int =
         HvRaw.call(HvOp.FTP_DOWNLOAD, h = handle, s1 = remotePath, s2 = localPath).toInt()
 
+    /**
+     * Downloads [remotePath] and delivers chunks to [onChunk] synchronously on
+     * the calling thread (`ftp_download_with_cb`). Returns 0 on success or the
+     * FTP/libhv error code.
+     */
+    fun downloadWithCallback(remotePath: String, onChunk: (ByteArray) -> Unit): Int {
+        val eventId = HvEvents.nextId()
+        HvEvents.register(eventId) { ev ->
+            if (ev.kind == HV_EVENT_FTP_CHUNK && ev.id == eventId) {
+                ev.data?.let(onChunk)
+            }
+        }
+        return try {
+            HvRaw.call(HvOp.FTP_DOWNLOAD_CB, h = handle, a = eventId, s1 = remotePath).toInt()
+        } finally {
+            HvEvents.unregister(eventId)
+        }
+    }
+
     override fun close() {
         val h = handle
         if (h != 0L) {

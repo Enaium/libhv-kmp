@@ -115,6 +115,10 @@ class HvHttpCall(val method: String, val url: String) {
         validateHeaderValue(value)
         headers[name] = value
     }
+    /** Removes any header whose name matches [name] case-insensitively. */
+    fun removeHeader(name: String): HvHttpCall = apply {
+        headers.keys.removeAll { it.equals(name, ignoreCase = true) }
+    }
     fun addHeaders(headers: Map<String, String>): HvHttpCall = apply {
         for ((name, value) in headers) {
             validateHeaderName(name)
@@ -314,6 +318,10 @@ class HvHttpClient(
     fun addNoProxy(host: String) {
         if (!closed.load()) HvRaw.call(HvOp.HTTP_CLIENT_PROXY_OP, h = handle.load(), a = 2, s1 = host)
     }
+
+    /** Closes the client's cached keep-alive connection without freeing the client. */
+    fun closeConnection(): Int =
+        if (closed.load()) -1 else HvRaw.call(HvOp.HTTP_CLIENT_CLOSE, h = handle.load()).toInt()
 
     /** Sends a blocking request using this client's settings and connection cache. */
     fun send(call: HvHttpCall): HvHttpResponse {

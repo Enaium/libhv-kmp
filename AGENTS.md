@@ -256,7 +256,7 @@ Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`
   IO_READ=12, IO_CLOSE=13, IO_WRITE=14, IDLE=15, SIGNAL=16,
   HTTP_WRITER_CLOSE=17, WS_OPEN=18, WS_MESSAGE=19, WS_CLOSE=20,
   WS_CLIENT_OPEN=21, WS_CLIENT_MESSAGE=22, WS_CLIENT_CLOSE=23, MQTT=24,
-  HTTP_STREAM=25, HTTP_STREAM_DONE=26.
+  HTTP_STREAM=25, HTTP_STREAM_DONE=26, FTP_CHUNK=27.
 - Extended ops: `hv_kmp_call_long/string/bytes` in `hv_kmp_shim.cpp` dispatch
   `HvOp` numbers. `hv_kmp_call_string`/`bytes` return thread-local buffers;
   callers must copy before the next op on the same thread (JNI and cinterop
@@ -281,7 +281,9 @@ Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`
   id; server events all use the server's ws event id and put the channel id in
   `code`. WebSocket client wrappers own a libhv `EventLoopThread`; `WS_CLIENT_FREE`
   from a client callback defers deletion on a helper thread until the loop
-  stops instead of self-joining.
+  stops instead of self-joining. `WS_CLIENT_SET_SSL` copies `HvTlsContext`
+  path options into wrapper-owned strings and calls `withTLS()` so `wss://`
+  uses the same CA/verify policy as other APIs.
 - MQTT publish events serialize `u32 BE topic_len + topic + payload` in the
   event data; `error` is the raw `mqtt_type_e` (1 CONNECT, 2 CONNACK,
   3 PUBLISH, 14 DISCONNECT, ...). `HvMqttClient.run()` blocks on the client
@@ -291,10 +293,11 @@ Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`
 - TLS is mbedTLS on every target (`HvTls.backend` = `mbedtls`); HTTP/2 uses
   nghttp2 for cleartext h2c prior knowledge (`HvHttpCall.httpVersion = 2` +
   `HvHttpServer.httpVersion = 2`). TLS ALPN is not negotiated by libhv's
-  mbedTLS adapter, so HTTPS stays HTTP/1.1 (upstream limitation). The shim
-  mirrors libhv's private `mbedtls_ctx` layout to load `caFile`/`caPath` after
-  `hssl_ctx_new` (libhv ignores them); client contexts verify by default when
-  `verifyPeer` is null.
+  mbedTLS adapter, so HTTPS stays HTTP/1.1 (upstream limitation). The private
+  libhv build copy is patched by `patch_libhv.cmake` so `ssl/mbedtls.c` honors
+  `ca_file`/`ca_path` in `hssl_ctx_new()` (upstream ignores them), covering
+  HTTP, raw IO, MQTT and `WebSocketClient::withTLS`; client contexts verify by
+  default when `verifyPeer` is null.
 - `hv_kmp_timer_del` must only be called from the loop thread (Kotlin
   `HvTimer.cancel()` posts it) and is a no-op if the one-shot timer already
   fired (the shim removes the timer-map entry in the callback, so `htimer_del`
@@ -359,10 +362,11 @@ Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`
 - Gradle tasks that consume generated native output must declare it as input
   (`cinteropHv*` gets `inputs.file(libhv.a)`), otherwise stale archives leak
   into published klibs.
-- JNI Gradle build tasks must declare the shim, both CMakeLists, `afunix.h`
-  and all three `includes/*` directories as inputs; `prepareJniLibs` also
-  declares each per-ABI build task's outputs. Native CMake sets PIC before
-  adding mbedTLS so all merged archive objects are position-independent.
+- JNI Gradle build tasks must declare the shim, both CMakeLists,
+  `patch_libhv.cmake`, `afunix.h` and all three `includes/*` directories as
+  inputs; `prepareJniLibs` also declares each per-ABI build task's outputs.
+  Native CMake sets PIC before adding mbedTLS so all merged archive objects
+  are position-independent.
 - `Hv.rand(min, max)` requires `max > min` (libhv's `hv_rand` asserts it).
 - `HvTls.defaultClientContext` retains the context and calls
   `hv_kmp_call_long(SSL_SET_DEFAULT_CTX)`; do not close a context while it is

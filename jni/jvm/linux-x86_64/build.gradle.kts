@@ -87,6 +87,7 @@ val buildJniLibrary by tasks.registering(Exec::class) {
         rootProject.file("libhv-kmp/native/hv_kmp_shim.h"),
         rootProject.file("libhv-kmp/native/hv_kmp_shim.cpp"),
         rootProject.file("libhv-kmp/native/hv_kmp_ext.inc.cpp"),
+        rootProject.file("libhv-kmp/native/patch_libhv.cmake"),
         rootProject.file("libhv-kmp/native/nghttp2/CMakeLists.txt"),
         rootProject.file("libhv-kmp/native/win32/afunix.h"),
     )

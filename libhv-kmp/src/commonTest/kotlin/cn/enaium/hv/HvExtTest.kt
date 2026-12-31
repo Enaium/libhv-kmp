@@ -399,6 +399,14 @@ class HvExtTest {
         val server = HvHttpServer("127.0.0.1", 0)
         server.enableSsl(serverCtx, httpsPort)
         server.get("/secure") { HvHttpResponse.text("https-ok") }
+        val wssReceived = AtomicReference<String?>(null)
+        server.websocket(
+            pingIntervalMs = 0,
+            onMessage = { conn, data, _ ->
+                wssReceived.store(data.decodeToString())
+                conn.sendText("wss:" + data.decodeToString())
+            },
+        )
         server.start()
         try {
             val response = HvHttp.get(
@@ -429,6 +437,21 @@ class HvExtTest {
                 "async HTTPS through HvHttpClient timed out",
             )
             assertEquals("https-ok", clientResponse.load()?.bodyText)
+
+            val ws = HvWebSocketClient()
+            val wsReply = AtomicReference<String?>(null)
+            ws.sslContext = clientCtx
+            ws.connectTimeoutMs = 3000
+            ws.onOpen = { ws.sendText("hello-wss") }
+            ws.onMessage = { data, _ -> wsReply.store(data.decodeToString()) }
+            try {
+                assertEquals(0, ws.open("wss://localhost:$httpsPort/ws"))
+                assertTrue(waitUntil(5000) { wsReply.load() != null }, "WSS message timed out")
+                assertEquals("hello-wss", wssReceived.load())
+                assertEquals("wss:hello-wss", wsReply.load())
+            } finally {
+                ws.close()
+            }
         } finally {
             server.close()
             clientCtx.close()
@@ -446,11 +469,23 @@ class HvExtTest {
         assertTrue(HvFile.writeText("$base/file.txt", "file-body"))
         assertTrue(HvFile.writeText("$base/static/hello.txt", "static-body"))
         val server = HvHttpServer("127.0.0.1", 0)
-        server.use { _, response ->
+        server.maxFileCacheSize = 1024
+        server.fileCacheStatIntervalSec = 1
+        server.fileCacheExpiredTimeSec = 2
+        server.proxyConnectTimeoutSec = 3
+        server.proxyReadTimeoutSec = 4
+        server.proxyWriteTimeoutSec = 5
+        server.use { req, response ->
             response.header("X-Middleware", "yes")
-            true
+            if (req.path == "/blocked") {
+                response.redirect("/ping")
+                false
+            } else {
+                true
+            }
         }
         server.get("/ping") { HvHttpResponse.text("pong") }
+        server.get("/echo-header") { req -> HvHttpResponse.text(req.header("X-Test") ?: "none") }
         server.get("/cookie") {
             HvHttpResponse(
                 status = 200,
@@ -509,6 +544,15 @@ class HvExtTest {
             assertEquals(200, ping.status)
             assertEquals("pong", ping.bodyText)
             assertEquals("yes", ping.header("X-Middleware"))
+
+            val redirected = HvHttpCall("GET", "$baseUrl/blocked").apply { redirect = false }.execute()
+            assertEquals(302, redirected.status)
+            assertEquals("/ping", redirected.header("Location"))
+            val removedHeader = HvHttpCall("GET", "$baseUrl/echo-header")
+                .header("X-Test", "1")
+                .removeHeader("x-test")
+                .execute()
+            assertEquals("none", removedHeader.bodyText)
 
             val asyncResponse = HvHttp.get("$baseUrl/async")
             assertEquals(200, asyncResponse.status, "async response: ${asyncResponse.error} ${asyncResponse.bodyText}")
@@ -590,6 +634,7 @@ class HvExtTest {
                 val second = client.send(HvHttpCall("GET", "$baseUrl/ping"))
                 assertEquals("pong", first.bodyText)
                 assertEquals("pong", second.bodyText)
+                assertEquals(0, client.closeConnection())
             }
 
             // Multipart upload + form/cookie/client IP parsing
@@ -843,6 +888,10 @@ class HvExtTest {
         assertEquals(emptyList(), HvDns.lookup("a".repeat(300)))
         HvFtpClient().close()
         assertEquals(9, HvMqttType.SUBACK)
+        HvMqttClient().use { mqtt ->
+            mqtt.setProtocolVersion(3)
+            mqtt.setCleanSession(false)
+        }
     }
 
     companion object {

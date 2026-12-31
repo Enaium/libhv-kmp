@@ -113,6 +113,13 @@ class HvLoop(flags: Int = 0) : AutoCloseable {
         if (!closed.load()) HvPlatform.loopJoin(rawPtr)
     }
 
+    /** Runs one iteration of the event loop (`hloop_process_events`), waiting up to [timeoutMs]. */
+    fun processEvents(timeoutMs: Int = 0): Int =
+        HvRaw.call(HvOp.LOOP_PROCESS_EVENTS, h = ptr, a = timeoutMs.coerceAtLeast(0).toLong()).toInt()
+
+    /** The loop's cached time in seconds (`hloop_now`). */
+    fun nowSeconds(): Long = HvRaw.call(HvOp.LOOP_NOW_SECONDS, h = ptr)
+
     /** The loop's cached clock in milliseconds (`hloop_now_ms`). */
     fun nowMs(): Long = HvPlatform.loopNowMs(ptr)
 

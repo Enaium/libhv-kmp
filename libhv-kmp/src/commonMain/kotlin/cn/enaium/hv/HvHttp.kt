@@ -434,6 +434,13 @@ class HvHttpResponseMutator internal constructor(private val ctx: Long) {
         responded = true
         HvRaw.call(HvOp.HTTP_CTX_RESPOND, h = ctx, a = status.toLong(), s1 = encodeHeaders(headers), data = body)
     }
+
+    /** Redirect response with a validated `Location` header (marks the request handled). */
+    fun redirect(location: String, status: Int = 302) {
+        validateHeaderValue(location)
+        responded = true
+        HvRaw.call(HvOp.HTTP_RESPOND_REDIRECT, h = ctx, a = status.toLong(), s1 = location)
+    }
 }
 
 /**
@@ -621,6 +628,20 @@ class HvHttpServer(
     var homePage: String? = null
     var errorPage: String? = null
     var indexOf: String? = null
+    /** Base URL prefix for route matching (`HttpService::base_url`); null keeps empty. */
+    var baseUrl: String? = null
+    /** Max size in bytes of a file cached in memory; null keeps libhv's default (4 MiB). */
+    var maxFileCacheSize: Int? = null
+    /** Interval in seconds between file-cache stat checks; null keeps libhv's default (10 s). */
+    var fileCacheStatIntervalSec: Int? = null
+    /** Expiry in seconds for cached file entries; null keeps libhv's default (60 s). */
+    var fileCacheExpiredTimeSec: Int? = null
+    /** Reverse/forward proxy connect timeout in seconds; null keeps libhv's default. */
+    var proxyConnectTimeoutSec: Int? = null
+    /** Reverse/forward proxy read timeout in seconds; null keeps libhv's default (disabled). */
+    var proxyReadTimeoutSec: Int? = null
+    /** Reverse/forward proxy write timeout in seconds; null keeps libhv's default (disabled). */
+    var proxyWriteTimeoutSec: Int? = null
 
     init {
         require(port in 0..65535) { "port out of range: $port" }
@@ -634,7 +655,7 @@ class HvHttpServer(
     fun head(path: String, handler: (HvHttpRequest) -> HvHttpResponse) = route("HEAD", path, handler)
     fun options(path: String, handler: (HvHttpRequest) -> HvHttpResponse) = route("OPTIONS", path, handler)
     fun any(path: String, handler: (HvHttpRequest) -> HvHttpResponse) {
-        for (method in listOf("HEAD", "GET", "POST", "PUT", "DELETE", "PATCH")) route(method, path, handler)
+        for (method in listOf("HEAD", "GET", "POST", "PUT", "DELETE", "PATCH", "OPTIONS")) route(method, path, handler)
     }
 
     fun getAsync(path: String, handler: (HvHttpRequest, HvHttpResponseWriter) -> Unit) = routeAsync("GET", path, handler)
@@ -776,6 +797,13 @@ class HvHttpServer(
             homePage?.let { serverSet(7, s1 = it) }
             errorPage?.let { serverSet(8, s1 = it) }
             indexOf?.let { serverSet(9, s1 = it) }
+            baseUrl?.let { serverSet(23, s1 = it) }
+            maxFileCacheSize?.let { serverSet(17, it.toLong()) }
+            fileCacheExpiredTimeSec?.let { serverSet(18, it.toLong()) }
+            fileCacheStatIntervalSec?.let { serverSet(19, it.toLong()) }
+            proxyConnectTimeoutSec?.let { serverSet(20, it.toLong()) }
+            proxyReadTimeoutSec?.let { serverSet(21, it.toLong()) }
+            proxyWriteTimeoutSec?.let { serverSet(22, it.toLong()) }
             if (forwardProxy) serverSet(11, 1L)
             for (trusted in trustedProxies) serverSet(12, s1 = trusted)
             for (noProxy in noProxies) serverSet(13, s1 = noProxy)

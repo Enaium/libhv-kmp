@@ -32,6 +32,11 @@ package cn.enaium.hv
 class HvTlsContext internal constructor(
     internal var rawHandle: Long,
     val backend: String,
+    internal val certFile: String? = null,
+    internal val keyFile: String? = null,
+    internal val caFile: String? = null,
+    internal val caPath: String? = null,
+    internal val verifyPeer: Boolean = true,
 ) : AutoCloseable {
 
     val handle: Long
@@ -89,7 +94,7 @@ object HvTls {
             s1 = options,
         )
         if (handle == 0L) throw HvException(-1, "failed to create TLS context (backend=$backend)")
-        return HvTlsContext(handle, backend)
+        return HvTlsContext(handle, backend, certFile, keyFile, caFile, caPath, verify)
     }
 
     /**

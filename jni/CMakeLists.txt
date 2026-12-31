@@ -58,6 +58,7 @@ string(REPLACE [=[    install(TARGETS hv_static
         ARCHIVE DESTINATION lib)]=] HV_KMP_LIBHV_CMAKE "${HV_KMP_LIBHV_CMAKE}")
 string(REPLACE [=[install(EXPORT libhvConfig DESTINATION lib/cmake/libhv)]=] "" HV_KMP_LIBHV_CMAKE "${HV_KMP_LIBHV_CMAKE}")
 file(WRITE "${LIBHV_COPY_DIR}/CMakeLists.txt" "${HV_KMP_LIBHV_CMAKE}")
+include("${HV_KMP_NATIVE_DIR}/patch_libhv.cmake")
 
 set(BUILD_SHARED OFF CACHE BOOL "" FORCE)
 set(BUILD_STATIC ON CACHE BOOL "" FORCE)

@@ -128,6 +128,8 @@ internal object HvOp {
     const val FD_READ = 2018
     const val FD_WRITE = 2019
     const val FD_ADDR = 2020
+    const val LOOP_PROCESS_EVENTS = 2021
+    const val LOOP_NOW_SECONDS = 2022
 
     // ---- TCP / UDP / TLS (3xxx) ----
     const val CONN_SET_OPTION = 3001
@@ -221,6 +223,8 @@ internal object HvOp {
     const val WS_CLIENT_SEND_PING = 6006
     const val WS_CLIENT_IS_CONNECTED = 6007
     const val WS_CLIENT_SET_RECONNECT = 6008
+    const val WS_CLIENT_SET_SSL = 6009
+    const val WS_CLIENT_SET_CONNECT_TIMEOUT = 6010
 
     // ---- MQTT (7xxx) ----
     const val MQTT_NEW = 7001
@@ -241,6 +245,9 @@ internal object HvOp {
     const val MQTT_UNSUBSCRIBE = 7016
     const val MQTT_LAST_ERROR = 7017
     const val MQTT_SET_KEEPALIVE = 7018
+    const val MQTT_RECONNECT = 7019
+    const val MQTT_SET_PROTOCOL_VERSION = 7020
+    const val MQTT_SET_CLEAN_SESSION = 7021
 
     // ---- Protocols (8xxx) ----
     const val DNS_LOOKUP = 8001
@@ -256,4 +263,5 @@ internal object HvOp {
     const val SENDMAIL = 8011
     const val DNS_NAME_ENCODE = 8013
     const val DNS_NAME_DECODE = 8014
+    const val FTP_DOWNLOAD_CB = 8015
 }

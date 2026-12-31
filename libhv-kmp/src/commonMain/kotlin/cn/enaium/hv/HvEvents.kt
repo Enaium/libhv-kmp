@@ -56,6 +56,7 @@ internal const val HV_EVENT_WS_CLIENT_CLOSE = 23
 internal const val HV_EVENT_MQTT = 24
 internal const val HV_EVENT_HTTP_STREAM = 25
 internal const val HV_EVENT_HTTP_STREAM_DONE = 26
+internal const val HV_EVENT_FTP_CHUNK = 27
 
 // NOTE: the constants above must match the enum in hv_kmp_shim.h exactly.
 

@@ -168,17 +168,17 @@ Hv.setLogFile("logs/libhv")               // ...or switch to rotating files
 | `Hv` | version/error strings, logging (custom handler, format, rotation, fsync, network logger), base64, MD5/SHA-1, time/date/cron, URL parse/encode, random, size/time parsing, system info, ICMP ping |
 | `HvFile` | filesystem/path helpers (`stat`, read/write, mkdir/rmdir, rename, list, basename/suffixname, executable paths) |
 | `HvTls` / `HvTlsContext` | TLS contexts (`createContext`, `defaultClientContext`, `backend`) |
-| `HvLoop` | event loop (`run`/`start`/`stop`, flags, pause/resume/wakeup, stats, `post`, `postCustom`), one-shot/interval/cron timers, idle callbacks, signals, raw fd/pipe watchers, log server, TCP/UDP/Unix factories |
+| `HvLoop` | event loop (`run`/`start`/`stop`, `processEvents`, flags, pause/resume/wakeup, stats, `nowSeconds`/`nowMs`/`nowUs`, `post`, `postCustom`), one-shot/interval/cron timers, idle callbacks, signals, raw fd/pipe watchers, log server, TCP/UDP/Unix factories |
 | `HvTimer` | timer handle (`cancel`, `reset`, `setPriority`) |
 | `HvTcpServer` / `HvTcpClient` / `HvTcpConnection` | TCP accept/connect, reconnect policy, TLS/SNI, Unix sockets, read framing/unpack, timeouts, heartbeat, write callbacks/backpressure, close error, upstream proxy, socket options |
 | `HvUdpSocket` / `HvKcpConfig` | UDP server/client, KCP, RUDP close, broadcast, upstream proxy, Unix datagram sockets |
 | `HvHttp` | convenience HTTP client (`get`/`post`/... with `HvHttpOptions`, async, `download`, `uploadFile`) |
-| `HvHttpCall` / `HvHttpClient` | full request options (timeouts, redirect, retry, proxy, auth, range, TLS, HTTP/2), cookies, streaming, reusable client with header/proxy config |
+| `HvHttpCall` / `HvHttpClient` | full request options (timeouts, redirect, retry, proxy, auth, range, TLS, HTTP/2), header add/remove, cookies, streaming, reusable client with header/proxy config and `closeConnection()` |
 | `HvHttpResponse` | status/headers/body/cookies, `text`/`json`/`bytes`/`file`/`redirect` factories |
-| `HvHttpServer` / `HvHttpRequest` | sync + async routes, response writers (streaming/SSE/chunked), middleware/CORS, static files, forward/reverse proxy, multipart/form/cookie/client-IP parsing, TLS, WebSocket, worker/TLS config |
-| `HvWebSocketClient` / `HvWebSocketConnection` | WebSocket client/server frames, ping, reconnect |
-| `HvMqttClient` | MQTT 3.1.1 client (connect/auth/will/reconnect/TLS/publish/subscribe) |
-| `HvDns` / `HvFtpClient` / `HvSmtp` | DNS lookup/name codec, FTP client, SMTP sender |
+| `HvHttpServer` / `HvHttpRequest` | sync + async routes, base URL, response writers (streaming/SSE/chunked), middleware/CORS (including redirect), static files, forward/reverse proxy + timeouts, file-cache tuning, multipart/form/cookie/client-IP parsing, TLS, WebSocket, worker/TLS config |
+| `HvWebSocketClient` / `HvWebSocketConnection` | WebSocket client/server frames, ping, reconnect, per-client TLS context (`sslContext`) and connect timeout |
+| `HvMqttClient` | MQTT 3.1/3.1.1 client (protocol version, clean session, connect/auth/will/reconnect/TLS/publish/subscribe) |
+| `HvDns` / `HvFtpClient` / `HvSmtp` | DNS lookup/name codec, blocking + callback FTP client, SMTP sender |
 | `HvException` | error thrown by wrapper operations (`code` + message) |
 
 Threading rules: callbacks run on the loop (or libhv HTTP worker) thread; all

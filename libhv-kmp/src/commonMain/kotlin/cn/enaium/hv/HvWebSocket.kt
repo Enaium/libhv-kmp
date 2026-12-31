@@ -45,6 +45,12 @@ class HvWebSocketClient : AutoCloseable {
     var onMessage: ((ByteArray, Int) -> Unit)? = null
     var onClose: (() -> Unit)? = null
 
+    /** TLS context for `wss://`; when set, the client verifies using this context's CA/options. */
+    var sslContext: HvTlsContext? = null
+
+    /** TCP connect timeout in milliseconds (0 = libhv default). */
+    var connectTimeoutMs: Int = 0
+
     init {
         if (handle.load() == 0L) throw HvException(-1, "failed to create WebSocket client")
         HvEvents.register(eventId) { ev ->
@@ -61,13 +67,33 @@ class HvWebSocketClient : AutoCloseable {
         url: String,
         headers: Map<String, String> = emptyMap(),
         pingIntervalMs: Int = 3000,
-    ): Int = HvRaw.call(
-        HvOp.WS_CLIENT_OPEN,
-        h = handle.load(),
-        a = pingIntervalMs.toLong(),
-        s1 = url,
-        s2 = encodeHeaders(headers),
-    ).toInt()
+    ): Int {
+        val h = handle.load()
+        if (h == 0L) return -1
+        if (connectTimeoutMs > 0) {
+            HvRaw.call(HvOp.WS_CLIENT_SET_CONNECT_TIMEOUT, h = h, a = connectTimeoutMs.toLong())
+        }
+        if (url.startsWith("wss", ignoreCase = true)) {
+            sslContext?.let { ctx ->
+                require(ctx.isOpen) { "TLS context is closed" }
+                val options = listOf(
+                    ctx.certFile ?: "",
+                    ctx.keyFile ?: "",
+                    ctx.caFile ?: "",
+                    ctx.caPath ?: "",
+                    if (ctx.verifyPeer) "1" else "0",
+                ).joinToString("\n")
+                HvRaw.call(HvOp.WS_CLIENT_SET_SSL, h = h, s1 = options)
+            }
+        }
+        return HvRaw.call(
+            HvOp.WS_CLIENT_OPEN,
+            h = h,
+            a = pingIntervalMs.toLong(),
+            s1 = url,
+            s2 = encodeHeaders(headers),
+        ).toInt()
+    }
 
     fun setReconnect(reconnect: HvReconnect) {
         HvRaw.call(
