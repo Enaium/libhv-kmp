@@ -235,7 +235,9 @@ Credentials:
 - `.github/workflows/publish.yml` (manual) — Maven Central, one runner per
   immutable publication set: macOS (metadata + jvm + Apple klibs + darwin JNI),
   Linux (linuxX64/linuxArm64/mingwX64 klibs + linux JNI), Android
-  (androidNative klibs + Android AARs), Windows (windows-x86_64 JNI).
+  (androidNative klibs + Android AARs), Windows (windows-x86_64 JNI). The
+  `components` input selects `all` (default), `windows-metadata`, `windows` or
+  `metadata` for recovery without republishing existing coordinates.
 
 Secrets: `MAVEN_CENTRAL_USERNAME`, `MAVEN_CENTRAL_PASSWORD`, `SIGNING_KEY`
 (base64 keyring), `SIGNING_KEY_ID`, `SIGNING_PASSWORD`.

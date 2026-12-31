@@ -297,18 +297,10 @@ jobs:
       - name: Publish windows JNI to Maven Local
         shell: pwsh
         env:
-          SIGNING_KEY_ID: ${{ secrets.SIGNING_KEY_ID }}
-          SIGNING_PASSWORD: ${{ secrets.SIGNING_PASSWORD }}
-        run: |
-          if ($env:SIGNING_KEY_ID) {
-            .\gradlew.bat --no-daemon --stacktrace `
-              "-Psigning.keyId=$env:SIGNING_KEY_ID" `
-              "-Psigning.secretKeyRingFile=$env:RUNNER_TEMP\signing-key.gpg" `
-              "-Psigning.password=$env:SIGNING_PASSWORD" `
-              :jni-jvm-windows-x86_64:publishToMavenLocal
-          } else {
-            .\gradlew.bat --no-daemon --stacktrace :jni-jvm-windows-x86_64:publishToMavenLocal
-          }
+          ORG_GRADLE_PROJECT_signing.keyId: ${{ secrets.SIGNING_KEY_ID }}
+          ORG_GRADLE_PROJECT_signing.secretKeyRingFile: ${{ runner.temp }}\signing-key.gpg
+          ORG_GRADLE_PROJECT_signing.password: ${{ secrets.SIGNING_PASSWORD }}
+        run: .\gradlew.bat --no-daemon --stacktrace :jni-jvm-windows-x86_64:publishToMavenLocal
 
       - name: Run JVM tests
         run: .\gradlew.bat --no-daemon --stacktrace :libhv-kmp:jvmTest
