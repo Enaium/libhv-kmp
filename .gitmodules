@@ -1,0 +1,9 @@
+[submodule "libhv"]
+	path = includes/libhv
+	url = https://github.com/ithewei/libhv.git
+[submodule "mbedtls"]
+	path = includes/mbedtls
+	url = https://github.com/Mbed-TLS/mbedtls.git
+[submodule "nghttp2"]
+	path = includes/nghttp2
+	url = https://github.com/nghttp2/nghttp2.git

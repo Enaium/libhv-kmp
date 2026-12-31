@@ -1,0 +1,22 @@
+package = libhv
+headers = hv_kmp_shim.h
+
+# The def binds only the self-contained shim header (no libhv includes, so
+# cinterop never depends on libhv's generated hconfig.h and every target
+# compiles even on hosts that cannot build its native archive).
+
+# Linker options baked into the klib and applied when the consumer's final
+# binary is linked. libhv's static archive references these system libraries
+# (mirroring its CMake link interface) plus the C++ runtime used by its HTTP
+# implementation and the shim.
+linkerOpts.osx = -lc++ -framework CoreFoundation -framework Security
+linkerOpts.ios = -lc++ -framework CoreFoundation -framework Security
+linkerOpts.tvos = -lc++ -framework CoreFoundation -framework Security
+# K/N already appends its static libstdc++ (GCC 8.3, matching the sysroot the
+# archive is compiled with) after user libraries; do not add another C++ runtime.
+linkerOpts.linux = -lm -ldl -lpthread
+linkerOpts.mingw = -lws2_32 -lsecur32 -lcrypt32 -lwinmm -liphlpapi -ladvapi32
+# The archive embeds the NDK's static libc++ (needed because Kotlin/Native
+# links its own bundled libc++ before user archives); allow the overlapping
+# C++ runtime/compiler-rt definitions with the bundled copy.
+linkerOpts.android = -landroid -llog -ldl -lm -Wl,--allow-multiple-definition
