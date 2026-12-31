@@ -234,9 +234,11 @@ androidComponents {
 // Publishing
 // ---------------------------------------------------------------------------
 
+val enableSigning = providers.gradleProperty("signing.keyId").orNull?.isNotBlank() == true
+
 mavenPublishing {
     publishToMavenCentral(automaticRelease = true)
-    signAllPublications()
+    if (enableSigning) signAllPublications()
     coordinates(
         groupId = rootProject.group.toString(),
         artifactId = "libhv-kmp-android-jvm",

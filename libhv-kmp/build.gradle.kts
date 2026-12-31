@@ -558,9 +558,11 @@ androidNdkPath()?.let { ndk ->
 }
 
 // ==================== Publishing ====================
+val enableSigning = providers.gradleProperty("signing.keyId").orNull?.isNotBlank() == true
+
 mavenPublishing {
     publishToMavenCentral(automaticRelease = true)
-    signAllPublications()
+    if (enableSigning) signAllPublications()
 
     coordinates(
         groupId = group.toString(),
